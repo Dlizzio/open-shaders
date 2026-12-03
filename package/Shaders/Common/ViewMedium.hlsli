@@ -40,6 +40,15 @@ namespace ViewMedium
 		if (fullCloudRay && ViewAtmosphere::Enabled())
 			position = normalize(position) * ViewAtmosphere::Data[0].grids[2].depth.y;
 		ViewAtmosphere::Medium medium = SampleHeightMedium(position, screenUV, eyeIndex, samplerState);
+		float fade = 1.0;
+#if defined(EXP_HEIGHT_FOG) && !defined(MULTBLEND) && !defined(MULTBLEND_DECAL)
+		if (SharedData::exponentialHeightFogSettings.enabled && SharedData::exponentialHeightFogSettings.respectVanillaFogFade) {
+			fade = ColorManagement::SceneToLinear(ExponentialHeightFog::GetLinearVanillaFogFade(SharedData::exponentialHeightFogSettings.vanillaFogNearColor.w));
+			medium.luminance *= fade;
+			if (!fullCloudRay)
+				medium.transmittance *= fade;
+		}
+#endif
 
 #ifdef PHYSICAL_SKY
 		if (!SharedData::physSkyData.enabled || !SharedData::physSkyData.enableVolumetricClouds)
@@ -59,7 +68,7 @@ namespace ViewMedium
 			return medium;
 		const float3 cloudL = cloud.rgb * visibility;
 		const ViewAtmosphere::Medium front = SampleHeightMedium(position * (min(cloudDistance, distance) / max(distance, 1e-6)), screenUV, eyeIndex, samplerState);
-		medium.luminance = lerp(front.luminance, medium.luminance, cloudT) + front.transmittance * cloudL;
+		medium.luminance = lerp(front.luminance * fade, medium.luminance, cloudT) + front.transmittance * cloudL;
 		medium.transmittance *= cloudT;
 #endif
 		return medium;
